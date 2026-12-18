@@ -1,7 +1,7 @@
 import { getBangkokLocalDate } from './events';
 import {
 	getPublishedEventBySlug,
-	listPublishedEventSlugs,
+	listPublishedEventSitemapEntries,
 	listPublishedEvents,
 	type PublicEventDetail,
 	type PublicEventSummary,
@@ -236,10 +236,25 @@ function home(head: boolean): Response {
 	}, 200, head);
 }
 
+function sitemapLastModified(publishedAt: string, updatedAt: string | null): string | null {
+	const timestamps = [publishedAt, updatedAt]
+		.filter((value): value is string => Boolean(value))
+		.map((value) => Date.parse(value))
+		.filter(Number.isFinite);
+	return timestamps.length ? new Date(Math.max(...timestamps)).toISOString() : null;
+}
+
 async function sitemap(env: WorkerEnv, head: boolean): Promise<Response> {
-	const slugs = await listPublishedEventSlugs(env.DB);
-	const paths = ['/', '/events', '/about', '/share-an-event', '/legal', '/privacy', '/disclaimer', ...slugs.map((slug) => `/events/${slug}`)];
-	const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((path) => `  <url><loc>${escapeHtml(absoluteUrl(path))}</loc></url>`).join('\n')}\n</urlset>`;
+	const events = await listPublishedEventSitemapEntries(env.DB);
+	const paths = ['/events', '/about', '/share-an-event', '/contact', '/privacy', '/disclaimer'];
+	const entries: Array<{ path: string; lastmod: string | null }> = [
+		...paths.map((path) => ({ path, lastmod: null })),
+		...events.map((event) => ({
+			path: `/events/${encodeURIComponent(event.slug)}`,
+			lastmod: sitemapLastModified(event.published_at, event.updated_at),
+		})),
+	];
+	const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.map(({ path, lastmod }) => `  <url><loc>${escapeHtml(absoluteUrl(path))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>`;
 	return new Response(head ? null : xml, { headers: { 'content-type': 'application/xml; charset=UTF-8', 'cache-control': PAGE_CACHE, 'x-content-type-options': 'nosniff' } });
 }
 
