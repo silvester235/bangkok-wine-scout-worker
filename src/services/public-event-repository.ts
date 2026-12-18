@@ -334,14 +334,14 @@ export async function getPublishedEventBySlug(db: D1Database, slug: string): Pro
 	return { ...mapEvent(row), contactEmail: row.contact_email, contactPhone: row.contact_phone, assets: await listPublicEventAssets(db, row.id) };
 }
 
-export async function listPublishedEventSlugs(db: D1Database): Promise<string[]> {
+export async function listPublishedEventSitemapEntries(db: D1Database): Promise<Array<{ slug: string; published_at: string; updated_at: string | null }>> {
 	const result = await db.prepare(
-		`SELECT e.slug
+		`SELECT e.slug, e.published_at, e.updated_at
 		FROM events e
 		WHERE ${PUBLIC_EVENT_CONDITION}
 		ORDER BY e.slug`,
-	).all<{ slug: string }>();
-	return (result.results ?? []).map((row) => row.slug);
+	).all<{ slug: string; published_at: string; updated_at: string | null }>();
+	return result.results ?? [];
 }
 
 export async function listPublicEventAssets(

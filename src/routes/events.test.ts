@@ -178,10 +178,19 @@ describe('public event API', () => {
 	it('serves a public-only sitemap and robots policy on the canonical host', async () => {
 		await addEvent({ id: 'past-sitemap', date: '2020-01-01', slug: 'past-wine-event-2020-01-01' });
 		await addEvent({ id: 'draft-sitemap', status: 'draft', publishedAt: null, slug: 'draft-event' });
+		await addEvent({ id: 'updated-sitemap', slug: 'updated-event' });
+		await addEvent({ id: 'invalid-update-sitemap', slug: 'invalid-update-event' });
+		await env.DB.prepare('UPDATE events SET updated_at = ? WHERE id = ?').bind('2026-07-03T12:34:56.000Z', 'updated-sitemap').run();
+		await env.DB.prepare('UPDATE events SET updated_at = ? WHERE id = ?').bind('invalid', 'invalid-update-sitemap').run();
 		const sitemap = await SELF.fetch('https://preview.example.com/sitemap.xml');
 		const xml = await sitemap.text();
 		expect(sitemap.headers.get('content-type')).toContain('application/xml');
-		for (const path of ['/', '/events', '/about', '/share-an-event', '/legal', '/privacy', '/disclaimer', '/events/past-wine-event-2020-01-01']) expect(xml).toContain(`https://bangkokwinescout.com${path}`);
+		for (const path of ['/events', '/about', '/share-an-event', '/contact', '/privacy', '/disclaimer']) expect(xml).toContain(`<loc>https://bangkokwinescout.com${path}</loc></url>`);
+		expect(xml).not.toContain('<loc>https://bangkokwinescout.com/</loc>');
+		expect(xml).not.toContain('<loc>https://bangkokwinescout.com/legal</loc>');
+		expect(xml).toContain('<loc>https://bangkokwinescout.com/events/past-wine-event-2020-01-01</loc><lastmod>2026-07-02T00:00:00.000Z</lastmod>');
+		expect(xml).toContain('<loc>https://bangkokwinescout.com/events/updated-event</loc><lastmod>2026-07-03T12:34:56.000Z</lastmod>');
+		expect(xml).toContain('<loc>https://bangkokwinescout.com/events/invalid-update-event</loc><lastmod>2026-07-02T00:00:00.000Z</lastmod>');
 		expect(xml).not.toContain('draft-event');
 		expect(xml).not.toContain('/api/');
 		expect(xml).not.toContain('/admin/');
